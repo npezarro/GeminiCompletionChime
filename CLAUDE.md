@@ -93,3 +93,12 @@ The "Testing" section above covers how to *run* the suite. These are the output-
 - **Mock at boundaries, not internals.** The FSM's boundaries are the DOM (jsdom elements), timers/`Date.now()`, and the `fetch`/network interception used for streaming detection. Stub those rather than reaching into FSM private state, and reset mocks between tests.
 - **Test the contract, not the implementation.** Assert on exported behavior (`STATE` transitions, `DEFAULT_CONFIG`, `createFSM`), not private variables, jsdom internals, or Vitest itself.
 - **Keep the suite green before every commit.** `npm test` (single run) must pass locally; CI runs the same on push/PR.
+
+## Test the Shipped Artifact (audit-29)
+
+From `agentGuidance/guidance/testing.md` (run the real code path; a self-authored synthetic test can share the bug's own assumption). Incorporated because the Testing Practices section above points the suite at `fsm.js`, which is not the file users run.
+
+- **`fsm.js` is an extraction, not the userscript.** Tampermonkey loads `script.js` as one self-contained IIFE that imports nothing. `script.js` inlines its own `CONFIG`, `SELECTORS`, `STATE`, network-hook logic (URL hint matching, attach window), and `makeChimeWavDataURL()`, while `fsm.test.js` imports only `fsm.js`. A green suite proves the extraction is correct and says nothing about the script installed in the browser.
+- **A change to detection logic, a selector, a config value, or the chime must land in BOTH files in the same commit.** Edit `script.js`, then mirror the same change into `fsm.js` (or the reverse). A fix that lands only in `fsm.js` reaches nobody, and the repo looks fixed while every install keeps the bug.
+- **A regression test only counts if it exercises what ships.** When fixing a completion-detection bug, confirm the fix is in `script.js` and that the test's expectation matches the inlined code there, not just the `fsm.js` version. Prefer a parity check that reads `script.js` as text and asserts mirrored values (`STATE`, `POLL_MS`, `NET_URL_HINTS`, the attach window) match `DEFAULT_CONFIG` and the other exports of `fsm.js`, so drift fails the suite instead of hiding inside it. Asserting a symbol is present is not asserting it is correct.
+- **Run the suite from the main checkout, not with a worktree nested inside it.** `vitest.config.js` sets no `include`, so Vitest collects every `*.test.js` under the repo, including a worktree under `.claude/worktrees/`. If the test count looks exactly 2x, that is the cause, not new tests.
